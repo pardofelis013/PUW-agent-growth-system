@@ -24,6 +24,10 @@ class TestBotRenderer:
     def render_tracker_note(self, base_response: str, tracker_result: dict) -> str:
         return base_response + f"\n[TRACK: {'OK' if tracker_result.get('is_positive') else 'FAIL'}]"
 
+    def render_belief_influence(self, base_response: str, beliefs: list) -> str:
+        texts = ", ".join([b["text"] for b in beliefs])
+        return base_response + f"\n[Beliefs: {texts}]"
+
 
 def _signal_result():
     q = GrowthQueue(queue_file=QUEUE_PATH)
@@ -85,9 +89,33 @@ def test_no_renderer_returns_base():
     assert GrowthInjector().inject_tracker_note("base", {"is_positive": True}) == "base"
 
 
+def test_belief_influence():
+    from core.growth.belief_store import BeliefStore
+    store_path = os.path.join(os.path.dirname(__file__), "test_beliefs_inject.json")
+    if os.path.exists(store_path):
+        os.remove(store_path)
+    store = BeliefStore(store_path=store_path)
+    store.add({"belief_id": "b001", "text": "UserA tired evening",
+               "confidence": 0.8, "status": "confirmed",
+               "created_at": "2026-08-19T21:00:00", "tags": ["fatigue", "evening"]})
+    injector = GrowthInjector(renderer=TestBotRenderer(), belief_store=store)
+    result = injector.inject_belief_influence("Hello.", {"topics": ["fatigue"], "entities": ["evening"]})
+    assert "UserA tired evening" in result
+    assert "Hello." in result
+    # 无相关信念 → 原样
+    result2 = injector.inject_belief_influence("Hello.", {"topics": ["coffee"]})
+    assert result2 == "Hello."
+    # 无 belief_store → 原样
+    injector2 = GrowthInjector(renderer=TestBotRenderer())
+    assert injector2.inject_belief_influence("Hello.", {"topics": ["fatigue"]}) == "Hello."
+    if os.path.exists(store_path):
+        os.remove(store_path)
+
+
 if __name__ == "__main__":
     test_injector_does_not_import_soul(); print("PASS test_injector_does_not_import_soul")
     test_same_result_two_styles(); print("PASS test_same_result_two_styles")
     test_pado_renderer_reads_text_from_json(); print("PASS test_pado_renderer_reads_text_from_json")
     test_no_renderer_returns_base(); print("PASS test_no_renderer_returns_base")
-    print("\nDay3 test_inject.py ALL PASSED")
+    test_belief_influence(); print("PASS test_belief_influence")
+    print("\nDay3+8 test_inject.py ALL PASSED")

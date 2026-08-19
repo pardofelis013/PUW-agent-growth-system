@@ -13,3 +13,8 @@
 3. **negations 与 templates 的耦合**
    否定词目前「直接跳过」信号。未来「我不累，但是有点烦」这类场景可能需要
    「信号降级」（保留检测但降低优先级/换模板）而非直接跳过。
+
+4. **rules.json 的 context_conditions 未在渲染层生效（Day 9 发现）**
+   `render_belief_influence(base_response, beliefs)` 只接收信念列表、不接收 context，
+   因此 rules 里的 `time_of_day` 等条件字段声明了但未判断；当前靠 `get_relevant`
+   的 context 打分间接筛选。未来如需精确条件判断，需把 context 传入渲染器或调整协议签名。
