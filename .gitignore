@@ -5,3 +5,7 @@ __pycache__/
 verify_queue.jsonl
 core/growth/data/
 tests/growth/*.jsonl
+
+# 灵魂验证脚本（含私有偏好，不公开）
+verify_pado_soul.py
+verify_pado_belief_loop.py
