@@ -1,85 +1,103 @@
-# pado-unified-world
+# PUW — Agent Growth System
 
-> 通用 **Agent 生长系统** 骨架 —— 灵魂/骨架分离架构的工程实践。
+> A generic **growth framework** for AI agents: event collection → signal detection → feedback tracking → pattern extraction → **belief influence**. The skeleton (`core/`) is generic and open-source; the soul (`soul/`) is private and pluggable.
 
-一个让 AI Agent「会学习、会进化」的可复用框架。核心设计：**骨架（core/）通用可开源，灵魂（soul/）私有可插拔**。
+## Why
 
-## 一句话
+Most AI agents are static — they don't change. This framework gives any agent the ability to **grow**: observe interactions, detect signals, confirm beliefs, and let those beliefs shape future responses — without coupling to any specific persona.
 
-任何 Agent 系统接入本骨架后，即可获得「事件采集 → 信号检测 → 反馈追踪 → 模式提取」的完整生长能力；具体的「人格 / 口吻 / 业务规则」通过 soul/ 层配置注入，骨架不包含任何业务语义。
+## Core features
 
-## 核心亮点
+- **Zero domain semantics** — `core/` contains no persona-specific code; any agent can adopt it.
+- **Config-driven** — all business rules (signal words, follow-up templates, correction rules, belief influences) are injected via JSON configs, not hardcoded.
+- **Soul / skeleton separation** — `core/` is open-source; `soul/` is private (gitignored, never committed).
+- **Manual LLM pattern extraction** — generates prompts only, never auto-calls APIs. Zero unexpected cost.
+- **Belief loop** — events → patterns → beliefs → influence behavior: a complete growth circuit.
+- **Thread-safe & atomic** — queue and belief store are thread-safe with atomic writes.
 
-| 特性 | 说明 |
-|---|---|
-| **零语义骨架** | core/ 全部用 user / agent / env / system 中性命名，无任何特定人格残留 |
-| **配置外置** | 情感信号词、纠正规则、指令前缀、建议类型全部在 soul/ 的 JSON 里，改配置不改代码 |
-| **采集/渲染分离** | 采集器只写队列不改回复；回复渲染由注入管线（inject）走灵魂渲染器 |
-| **零自动 LLM 成本** | 模式提取只生成 Prompt，手动触发，不自动调用任何 LLM API |
-| **可独立运行** | core/ 不依赖 soul/ 也能完整跑通（Day 7 强制验证） |
-
-## 架构
+## Architecture
 
 ```
-pado-unified-world/
-├── core/                    # 【骨架】通用、可开源、离了任何具体人格也成立
-│   └── growth/
-│       ├── schema.py        #   通用生长事件定义（零语义）
-│       ├── queue.py         #   通用 JSONL 事件队列（原子写）
-│       ├── inject.py        #   灵魂注入管线接口（骨架只定义接口）
-│       ├── collectors/      #   采集器：只写队列，不改回复
-│       │   ├── signal_detector.py   # 信号检测（配置驱动，冷却按 topic）
-│       │   ├── follow_up.py         # 追问信号采集
-│       │   ├── env.py               # 环境感知采集
-│       │   ├── feedback.py          # 反馈/纠正 + 指令解析
-│       │   └── tracker.py           # 建议结果追踪
-│       └── pipeline/
-│           └── extractor.py #   模式提取器（只生成 Prompt，手动触发）
-├── soul/                    # 【灵魂】私有，.gitignore 排除，永不推送
-│   └── pado/
-│       ├── growth_config/   #   帕朵专属配置（signals/correction/commands/advice）
-│       │   └── injector.py  #   帕朵回复渲染实现（灵魂层）
-│       └── persona/         #   人格权威源（已有资产）
-├── tests/growth/            # 中性测试（不用任何具体人格名词）
-├── run_extraction_manual.py # 手动触发模式提取
-└── verify_pado_soul.py      # 灵魂层加载验证（本地，不提交）
+core/growth/
+├── schema.py            # growth event definition (enum-validated)
+├── queue.py             # JSONL event queue (thread-safe + atomic write)
+├── inject.py            # persona injection pipeline (protocol-driven)
+├── belief_store.py      # belief storage (conflict detection + context retrieval)
+├── bridge.py            # orchestration: collect → event → inject
+├── collectors/
+│   ├── signal_detector.py   # signal detection (negation / long-keyword / cooldown)
+│   ├── follow_up.py         # follow-up signal collector
+│   ├── env.py               # environment snapshot collector
+│   ├── feedback.py          # feedback / correction + command parsing
+│   └── tracker.py           # advice result tracking
+└── pipeline/
+    ├── extractor.py         # pattern extraction (prompt generator, manual)
+    └── daily_report.py      # daily growth report (neutral + styled)
 ```
 
-## 快速开始
+**Data flow**
+
+```
+user message → collectors → queue (validated, thread-safe)
+                          → inject pipeline → persona renderer → response
+                          → hot events → pattern extraction prompt → belief store
+                                                                   → influence future responses
+```
+
+## Quick start
+
+```python
+from core.growth.queue import GrowthQueue
+from core.growth.collectors.follow_up import FollowUpCollector
+from core.growth.inject import GrowthInjector
+
+queue = GrowthQueue()
+config = {
+    "signal_type": "emotional_distress",
+    "keywords": ["tired", "stressed"],
+    "templates": {"tired": "Would you like to rest?"},
+    "max_per_topic": 1,
+    "min_interval_sec": 1800,
+}
+collector = FollowUpCollector(queue, config)
+result = collector.collect("I am so tired", topic="work")
+
+class MyRenderer:
+    def render_follow_up(self, base, signal):
+        return base + f"\n{signal.get('template', '')}"
+    def render_tracker_note(self, base, tracker):
+        return base
+    def render_belief_influence(self, base, beliefs):
+        return base
+
+injector = GrowthInjector(renderer=MyRenderer())
+response = injector.inject_follow_up("I understand.", result)
+# "I understand.\nWould you like to rest?"
+```
+
+## Tests
 
 ```bash
-# 跑全部中性测试（验证骨架独立可用，共 9 个文件 / 43 个用例）
-python tests/growth/test_queue.py
-python tests/growth/test_signal_detector.py
-python tests/growth/test_follow_up.py
-python tests/growth/test_inject.py
-python tests/growth/test_env.py
-python tests/growth/test_feedback.py
-python tests/growth/test_tracker.py
-python tests/growth/test_extractor.py
-python tests/growth/test_day7_integration.py
-
-# 验证灵魂层能正确挂载到骨架（需 soul/ 存在）
-python verify_pado_soul.py
+python -m pytest tests/growth/        # or run each script directly
 ```
 
-## 生长事件流（数据如何流动）
+**12 test files, 59 test cases** covering boundaries, concurrency, fault tolerance, and separation verification.
 
-```
-用户消息 → 采集器（signal/follow_up/env/feedback/tracker）→ 事件入队（queue.jsonl）
-                                              ↓
-                              高热事件筛选 → 模式提取 Prompt（手动触发）→ 模式库
-                                              ↓
-                              信号命中 → 注入管线 → 灵魂渲染器 → 回复文本
-```
+## Soul / skeleton separation
 
-## 设计原则
+- **Skeleton (`core/`)** — generic framework, no persona semantics, open-source.
+- **Soul (`soul/`)** — private configs (signals, correction rules, beliefs, styles), gitignored.
 
-1. **内容与逻辑分离**：内容（人格/记忆/规则）进 soul/，逻辑（检测/队列/调度）进 core/
-2. **离了具体人格仍成立**：core/ 任何 Agent 都能用，soul/ 是第一个实例
-3. **骨架开源 ≠ 灵魂开源**：别人拿到骨架是「空容器」，灵魂永远私有
-4. **验收驱动**：每个模块有独立验收脚本，通过才推进
+See `verify_pado_soul.py` and `verify_pado_belief_loop.py` for how a custom soul mounts onto the skeleton. The `core/` layer runs fully standalone (verified by `test_day7_integration.py` and `test_skeleton_without_soul`).
+
+## Roadmap
+
+See `NOTES.md` for known issues and future directions (queue rotation, belief vector retrieval, source-whitelist validation, etc.).
+
+## Author
+
+Hermes Pado — a developer who believes AI should keep growing.
 
 ## License
 
-待定（开源许可由维护者决定）
+MIT
