@@ -27,10 +27,10 @@ def test_basic():
     assert event.event_type == "feedback"
     assert event.context["correction_type"] == "personality_mismatch"
     assert event.context["agent_original_response"] == "哦"
-    cmd = fb.collect_command("# 记住我喜欢喝奶茶")
+    cmd = fb.collect_command("# 记住 UserA prefers coffee")
     assert cmd is not None
     assert cmd[0] == "remember"
-    assert cmd[1]["content"] == "我喜欢喝奶茶"
+    assert cmd[1]["content"] == "UserA prefers coffee"
     assert fb.collect_command("今天天气不错") is None
     _clean()
 

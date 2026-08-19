@@ -60,10 +60,10 @@ def test_styled_text():
         q.append(GrowthEvent(source="user", event_type="dialogue_turn",
                              content_raw=f"m{i}", heat=0.5))
     report = DailyReport(q, store).generate()
-    pado_style = {"template": "帕朵日报{date}\n今天有{total} 个事件~"}
-    pado_text = DailyReport(q, store).to_text(report, style_config=pado_style)
-    assert "帕朵日报" in pado_text
-    assert "今天有6 个事件" in pado_text
+    style = {"template": "日报{date}\n今天有{total} 个事件~"}
+    text = DailyReport(q, store).to_text(report, style_config=style)
+    assert "日报" in text
+    assert "今天有6 个事件" in text
     _clean()
 
 

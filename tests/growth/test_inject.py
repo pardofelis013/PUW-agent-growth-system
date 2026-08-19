@@ -16,7 +16,7 @@ QUEUE_PATH = os.path.join(os.path.dirname(__file__), "test_queue_inject.jsonl")
 
 
 class TestBotRenderer:
-    """中性渲染器，模拟非帕朵 Agent。"""
+    """中性渲染器，模拟某个具体 Agent。"""
 
     def render_follow_up(self, base_response: str, signal_result: dict) -> str:
         return base_response + f"\n[FU: {signal_result.get('template', '')}]"
