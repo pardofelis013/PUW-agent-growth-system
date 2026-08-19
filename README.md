@@ -1,5 +1,6 @@
-# PUW — Agent 生长系统
+# PUW — Agent Growth System（Agent 生长系统）
 
+> **PUW** = Pado Unified World（帕朵统一世界）· Agent Growth System
 > 一个通用的 **AI Agent 生长框架**：事件采集 → 信号检测 → 反馈追踪 → 模式提取 → **信念影响**。
 > 骨架（`core/`）通用、可开源；灵魂（`soul/`）私有、可插拔。
 
