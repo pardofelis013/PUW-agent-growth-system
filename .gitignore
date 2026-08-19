@@ -1,0 +1,7 @@
+soul/
+*.pyc
+__pycache__/
+*.log
+verify_queue.jsonl
+core/growth/data/
+tests/growth/*.jsonl
