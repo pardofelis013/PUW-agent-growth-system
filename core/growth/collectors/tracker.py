@@ -22,7 +22,7 @@ class ResultTracker(BaseCollector):
         self.max_wait_sec = detection_config.get("max_wait_sec", 7200)
 
     def register_advice(self, advice_text: str, advice_type: str, conv_id: str) -> str:
-        # 修复：tracker_id 用 uuid（稳定、可持久化），不用 id() 内存地址
+        """注册一条待追踪的建议，返回 tracker_id。"""
         tracker_id = str(uuid.uuid4())[:8]
         tracker = {
             "tracker_id": tracker_id,
@@ -44,21 +44,28 @@ class ResultTracker(BaseCollector):
         return f"tracker_{tracker_id}"
 
     def check_response(self, user_message: str, conv_id: str) -> Optional[Dict]:
+        """检查用户消息是否为某条建议的结果。
+
+        只匹配同一会话（conv_id）的建议，且须在等待窗口 [min_wait, max_wait] 内。
+        """
         now = time.time()
         valid = [
             t for t in self.pending
-            if self.min_wait_sec <= now - t["timestamp"] <= self.max_wait_sec
+            if t["conv_id"] == conv_id  # 只结算同会话的建议（避免跨会话误判）
+            and self.min_wait_sec <= now - t["timestamp"] <= self.max_wait_sec
             and t["status"] == "pending"
         ]
         if not valid:
             return None
-        has_result = any(kw in user_message for kw in self.positive_keywords + self.negative_keywords)
+        lowered = user_message.lower()
+        has_result = any(kw.lower() in lowered
+                         for kw in self.positive_keywords + self.negative_keywords)
         if not has_result:
             return None
         tracker = valid[-1]
         tracker["status"] = "resolved"
-        is_positive = any(kw in user_message for kw in self.positive_keywords) and \
-            not any(kw in user_message for kw in self.negative_keywords)
+        is_positive = any(kw.lower() in lowered for kw in self.positive_keywords) and \
+            not any(kw.lower() in lowered for kw in self.negative_keywords)
         sentiment = 2 if is_positive else -1
         event = GrowthEvent(
             source="user",
@@ -80,6 +87,9 @@ class ResultTracker(BaseCollector):
             "result": user_message,
         }
 
-    def cleanup(self):
+    def cleanup(self) -> int:
+        """清除超过最大等待窗口的建议，返回清除数量。"""
         now = time.time()
+        before = len(self.pending)
         self.pending = [t for t in self.pending if now - t["timestamp"] <= self.max_wait_sec]
+        return before - len(self.pending)

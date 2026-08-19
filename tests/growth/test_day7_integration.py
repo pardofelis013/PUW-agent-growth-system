@@ -103,6 +103,50 @@ def test_full_pipeline():
     print("Forbidden-word check: PASSED")
 
 
+def test_multi_topic_signals():
+    q = setup()
+    cfg = {
+        "keywords": ["tired", "stressed"],
+        "templates": {"tired": "T?", "stressed": "S?"},
+        "max_per_topic": 1,
+        "min_interval_sec": 0,
+    }
+    fu = FollowUpCollector(q, cfg)
+    r1 = fu.collect("I am tired", topic="work")
+    r2 = fu.collect("I am stressed", topic="home")
+    assert r1 is not None and r1["topic"] == "work"
+    assert r2 is not None and r2["topic"] == "home"
+    events = q.read_all()
+    assert sum(1 for e in events if e.event_type == "signal_detected") == 2
+    teardown()
+
+
+def test_negative_feedback_and_unexecuted_advice():
+    q = setup()
+    fb_config = {"keywords": ["weird", "not you"], "classifier_map": {"weird": "tone_off"}}
+    fb = FeedbackCollector(q, correction_config=fb_config)
+    e = fb.collect_correction("That was weird", turn_id="t1")
+    assert e.context["correction_type"] == "tone_off"
+    assert e.emotional_valence == -2
+
+    track_config = {
+        "positive_keywords": ["done"],
+        "negative_keywords": ["not", "forgot"],
+        "min_wait_sec": 0,
+        "max_wait_sec": 7200,
+    }
+    tracker = ResultTracker(q, detection_config=track_config)
+    tracker.register_advice("Try X", "tech", "conv_9")
+    tracker.pending[0]["timestamp"] = time.time() - 31 * 60
+    tr = tracker.check_response("Not done yet", "conv_9")
+    assert tr is not None and tr["is_positive"] is False
+    events = q.read_all()
+    tracked = [e for e in events if e.event_type == "advice_tracked"]
+    assert tracked[0].emotional_valence == -1
+    assert tracked[0].context["is_positive"] is False
+    teardown()
+
+
 def test_skeleton_without_soul():
     from core.growth import schema, queue, inject  # noqa: F401
     from core.growth.collectors import base, signal_detector, env, follow_up, feedback, tracker  # noqa: F401
@@ -112,5 +156,7 @@ def test_skeleton_without_soul():
 
 if __name__ == "__main__":
     test_full_pipeline()
+    test_multi_topic_signals()
+    test_negative_feedback_and_unexecuted_advice()
     test_skeleton_without_soul()
     print("\nDay 7 ALL TESTS PASSED")

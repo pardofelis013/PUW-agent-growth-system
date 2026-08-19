@@ -11,8 +11,16 @@ class EnvCollector(BaseCollector):
     def collect(self, session_duration_min: float = 0,
                 response_latency_sec: float = 0,
                 extra_context: dict = None) -> str:
+        """采集环境快照事件入队，返回 event_id。
+
+        参数校验：负数时长/延迟直接抛错（面向实物：脏数据在入口被挡）。
+        """
+        if session_duration_min < 0:
+            raise ValueError(f"session_duration_min must be >= 0, got {session_duration_min}")
+        if response_latency_sec < 0:
+            raise ValueError(f"response_latency_sec must be >= 0, got {response_latency_sec}")
         now = datetime.now()
-        ctx = extra_context or {}
+        ctx = dict(extra_context) if extra_context else {}
         ctx.update({
             "time_of_day": self._classify_hour(now.hour),
             "day_of_week": now.strftime("%A"),

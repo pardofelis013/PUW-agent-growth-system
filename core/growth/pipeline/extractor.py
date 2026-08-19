@@ -2,6 +2,7 @@
 """core.growth.pipeline.extractor —— 模式提取器（手动触发，只生成 Prompt）。"""
 import json
 import re
+from datetime import datetime, timedelta
 from typing import List, Dict, Any
 from core.growth.schema import GrowthEvent
 from core.growth.queue import GrowthQueue
@@ -10,8 +11,8 @@ from core.growth.queue import GrowthQueue
 class PatternExtractor:
     """模式提取器。
 
-    职责：从队列筛选高热事件 → 生成结构化 Prompt → 提供解析接口。
-    不自动调用 LLM。调用方（主程序或手动脚本）决定是否发送 Prompt。
+    职责：从队列筛选「高热 + 时间窗口内」事件 → 生成结构化 Prompt → 提供解析接口。
+    不自动调用 LLM。调用方决定是否发送 Prompt。
     """
 
     def __init__(self, queue: GrowthQueue):
@@ -21,10 +22,22 @@ class PatternExtractor:
                            max_events: int = 30) -> Dict[str, Any]:
         """准备提取任务。返回包含 prompt 和元数据的字典。
 
-        hours 参数预留（后续可按时间窗口过滤），当前版本按 heat 筛选。
+        筛选条件：heat >= min_heat 且（若 hours>0）事件时间在 hours 小时内。
         """
         events = self.queue.read_unprocessed()
-        hot_events = [e for e in events if e.heat >= min_heat]
+        cutoff = datetime.now() - timedelta(hours=hours) if hours and hours > 0 else None
+        hot_events: List[GrowthEvent] = []
+        for e in events:
+            if e.heat < min_heat:
+                continue
+            if cutoff is not None:
+                try:
+                    ts = datetime.fromisoformat(e.timestamp)
+                    if ts < cutoff:
+                        continue
+                except (ValueError, TypeError):
+                    pass  # 时间解析失败则不过滤（宽松处理，不丢事件）
+            hot_events.append(e)
         if len(hot_events) < 5:
             return {
                 "should_run": False,
@@ -70,10 +83,21 @@ class PatternExtractor:
 
     def parse_output(self, raw: str) -> List[Dict[str, Any]]:
         """解析 LLM 返回的 JSON。容错处理，返回结构化模式列表。"""
+        if not raw or not raw.strip():
+            return []
+        # 剥离 markdown 代码块（```json ... ``` / ``` ... ```）
+        block = re.search(r"```(?:json)?\s*(.*?)```", raw, re.DOTALL)
+        if block:
+            raw = block.group(1)
         match = re.search(r"\[.*\]", raw, re.DOTALL)
-        if match:
+        if not match:
+            return []
+        try:
+            return json.loads(match.group())
+        except json.JSONDecodeError:
+            # 修复尾逗号后重试（LLM 常见输出错误）
             try:
-                return json.loads(match.group())
+                fixed = re.sub(r",\s*([\]}])", r"\1", match.group())
+                return json.loads(fixed)
             except json.JSONDecodeError:
-                pass
-        return []
+                return []

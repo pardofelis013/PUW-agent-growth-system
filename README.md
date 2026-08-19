@@ -48,12 +48,15 @@ pado-unified-world/
 ## 快速开始
 
 ```bash
-# 跑全部中性测试（验证骨架独立可用）
+# 跑全部中性测试（验证骨架独立可用，共 9 个文件 / 43 个用例）
 python tests/growth/test_queue.py
 python tests/growth/test_signal_detector.py
 python tests/growth/test_follow_up.py
+python tests/growth/test_inject.py
+python tests/growth/test_env.py
 python tests/growth/test_feedback.py
 python tests/growth/test_tracker.py
+python tests/growth/test_extractor.py
 python tests/growth/test_day7_integration.py
 
 # 验证灵魂层能正确挂载到骨架（需 soul/ 存在）
